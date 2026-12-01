@@ -1946,6 +1946,18 @@ router.post("/:id/ai-parse-update", async (req, res) => {
       day: "numeric"
     });
     const istIsoDate = new Intl.DateTimeFormat("en-CA", istOptions).format(now); // YYYY-MM-DD
+    const istTime24 = new Intl.DateTimeFormat("en-GB", {
+      ...istOptions,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).format(now); // HH:MM (24h)
+    const istTime12 = now.toLocaleTimeString("en-IN", {
+      ...istOptions,
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    }); // e.g., 4:34 pm
 
     const currentLeadSnapshot = {
       leadId: lead.leadId || "",
@@ -1983,6 +1995,7 @@ router.post("/:id/ai-parse-update", async (req, res) => {
 Your job is to read a counselor's input—which may be natural language instructions, meeting notes, call summaries, OR raw copied JSON / CRM record dumps—and determine what fields in the CRM should be updated.
 
 Today's Date in IST: ${istDateStr} (ISO: ${istIsoDate}).
+Current Time in IST: ${istTime24} (${istTime12}).
 Current Lead State:
 ${JSON.stringify(currentLeadSnapshot, null, 2)}
 
@@ -2030,6 +2043,7 @@ Supported Field Values & Rules:
   * NEVER propose a past date or past year (such as 2025 or earlier)! Any follow-up or callback must be scheduled for today (${istIsoDate}) or a future date.
   * If the input provides an explicit timestamp or date (such as "followuptime": "2026-05-02 21:21:00" or "2026-11-10 14:00:00" or "10/11/2026"), extract the date in YYYY-MM-DD format. If the year is before ${now.getFullYear()} or the date is in the past, roll forward to ${istIsoDate}.
   * If relative ("today", "tomorrow", "next Monday"), compute relative to ${istIsoDate}.
+  * If relative time ("in 15 mins", "in 10 to 15 min", "after 1 hour", "in 30 minutes"), ALWAYS compute relative to Current Time in IST (${istTime24} / ${istTime12}) — NEVER add to the old followUpTime! Return followUpTime in 24-hour "HH:MM" format (e.g., "16:49" for 4:49 PM).
 - followUpTime: 24-hour HH:mm format ONLY (e.g. "21:21", "18:30" for 6:30 PM, "11:00" for 11:00 AM, "14:00" for 2:00 PM).
   * If "followuptime": "2026-05-02 21:21:00", extract "21:21"!
   * For PM / afternoon / evening hours (like "6:30 PM", "630pm", "6:30 evening", "2 pm", "7 pm"), add 12 to the hour:
