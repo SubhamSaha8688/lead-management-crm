@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Henry Harvin CRM Auto-Sync",
+  "version": "1.0.0",
+  "description": "Automatically syncs AI CRM lead updates to your logged-in Henry Harvin official CRM.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://crm.henryharvin.com/*",
+    "https://lead-management-crm-theta.vercel.app/*",
+    "http://localhost:5173/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://lead-management-crm-theta.vercel.app/*",
+        "http://localhost:5173/*"
+      ],
+      "js": ["content-bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Henry Harvin CRM Auto-Sync"
+  }
+}

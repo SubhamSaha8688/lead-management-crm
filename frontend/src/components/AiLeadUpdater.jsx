@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import axios from "axios";
 
 const STAGE_OPTIONS = ["New", "Contacted", "Interested", "Negotiation", "Converted", "Lost"];
@@ -170,6 +170,25 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
     return String(val);
   };
 
+  // Listen for sync confirmation from the Henry Harvin CRM Sync browser extension
+  useEffect(() => {
+    const handleSyncResult = (event) => {
+      if (event.source !== window || !event.data) return;
+      if (event.data.type === "HH_SYNC_LEAD_RESULT") {
+        const res = event.data.payload;
+        if (typeof showToast === "function") {
+          if (res?.success) {
+            showToast("🔄 Synced to Official Henry Harvin CRM!");
+          } else {
+            showToast(`⚠️ Official CRM sync failed: ${res?.message || "Please ensure you are logged in to Henry Harvin."}`);
+          }
+        }
+      }
+    };
+    window.addEventListener("message", handleSyncResult);
+    return () => window.removeEventListener("message", handleSyncResult);
+  }, [showToast]);
+
   // Analyze the instruction with Gemini
   const handleAnalyze = async (textToAnalyze) => {
     const text = textToAnalyze || instruction;
@@ -282,11 +301,43 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
       });
 
       if (res.data && res.data.success && res.data.data) {
+        const updatedLead = res.data.data;
+
+        // Broadcast update to Henry Harvin CRM Sync browser extension (if installed)
+        if (updatedLead.leadId) {
+          let followupFormatted = "";
+          if (updatedLead.followUpDate) {
+            const datePart = String(updatedLead.followUpDate).split("T")[0];
+            const timePart = updatedLead.followUpTime
+              ? String(updatedLead.followUpTime).slice(0, 5)
+              : "11:00";
+            followupFormatted = `${datePart}T${timePart}`;
+          }
+
+          window.postMessage(
+            {
+              type: "HH_SYNC_LEAD_UPDATE",
+              payload: {
+                lead_id: String(updatedLead.leadId),
+                name: updatedLead.name || "",
+                email: updatedLead.email || "",
+                mobile: updatedLead.phone || "",
+                alt_mobile: updatedLead.alternatePhone || "",
+                quality: updatedLead.quality || "Call Again",
+                painarea: updatedLead.nextAction || "Need Followup",
+                followup_time: followupFormatted,
+                description: commentToApply || updatedLead.reminderNote || ""
+              }
+            },
+            "*"
+          );
+        }
+
         if (typeof showToast === "function") {
           showToast("✓ AI updates applied successfully!");
         }
         if (typeof onLeadUpdated === "function") {
-          onLeadUpdated(res.data.data);
+          onLeadUpdated(updatedLead);
         }
         setShowReviewModal(false);
         setInstruction("");
