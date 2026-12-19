@@ -30,6 +30,7 @@ export default function LeadDetail({ onDataChange }) {
   const [commentText, setCommentText] = useState("");
   const [selectedOutcome, setSelectedOutcome] = useState("Connected — Interested");
   const [addingComment, setAddingComment] = useState(false);
+  const [syncCommentToOfficial, setSyncCommentToOfficial] = useState(true);
 
   // Post-Call Follow-up Scheduler inside interaction section
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
@@ -893,9 +894,26 @@ export default function LeadDetail({ onDataChange }) {
       });
 
       if (res.data && res.data.success) {
+        const trimmedComment = commentText.trim();
+        if (syncCommentToOfficial && lead.leadId) {
+          window.postMessage(
+            {
+              type: "HH_SYNC_LEAD_UPDATE",
+              payload: {
+                lead_id: String(lead.leadId),
+                description: trimmedComment
+              }
+            },
+            "*"
+          );
+        }
         setLead(res.data.data);
         setCommentText("");
-        showToast("Interaction added to permanent history.");
+        showToast(
+          syncCommentToOfficial && lead.leadId
+            ? "Interaction added & synced to Official CRM!"
+            : "Interaction added to permanent history."
+        );
         setShowFollowUpPrompt(true); // Offer immediate next follow-up scheduling
         if (onDataChange) onDataChange();
       }
@@ -3229,7 +3247,18 @@ export default function LeadDetail({ onDataChange }) {
             />
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+            {lead?.leadId ? (
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.8rem", color: "#38bdf8", fontWeight: 600, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={syncCommentToOfficial}
+                  onChange={(e) => setSyncCommentToOfficial(e.target.checked)}
+                  style={{ accentColor: "#38bdf8", cursor: "pointer" }}
+                />
+                <span>🔄 Also Sync Comment to Official CRM (#{lead.leadId})</span>
+              </label>
+            ) : <span />}
             <button
               type="submit"
               className="btn btn-primary btn-sm"
