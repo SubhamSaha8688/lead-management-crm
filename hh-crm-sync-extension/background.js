@@ -1,68 +1,92 @@
 const HH_BASE = "https://crm.henryharvin.com";
+const MEMBER_ID = "2872";
+const AGENT_ID = "subham.saha@henryharvin.in";
 
-async function fetchCsrfToken() {
-  const res = await fetch(`${HH_BASE}/portal-new/my-leads`, {
+async function callPopupUpdate(leadId, col, value) {
+  const url = new URL(`${HH_BASE}/portal-new/api/update-popup-lead/${encodeURIComponent(leadId)}`);
+  url.searchParams.set("col", col);
+  url.searchParams.set("value", value);
+  url.searchParams.set("member_id", MEMBER_ID);
+
+  const res = await fetch(url.toString(), {
     method: "GET",
-    credentials: "include"
+    credentials: "include",
+    headers: {
+      "X-Requested-With": "XMLHttpRequest",
+      "Accept": "*/*"
+    }
   });
 
   if (!res.ok) {
-    throw new Error(`Henry Harvin portal returned HTTP ${res.status}`);
+    throw new Error(`Failed updating ${col} (HTTP ${res.status})`);
   }
+  return res.json().catch(() => ({ ok: true }));
+}
 
-  const html = await res.text();
+async function callDescriptionUpdate(leadId, description) {
+  const url = new URL(`${HH_BASE}/portal-new/des/for/update`);
+  url.searchParams.set("l_id", leadId);
+  url.searchParams.set("des", description);
+  url.searchParams.set("pre", "");
+  url.searchParams.set("agentId", AGENT_ID);
 
-  // Try <meta name="csrf-token" content="...">
-  const metaMatch = html.match(/<meta\s+name=["']csrf-token["']\s+content=["']([^"']+)["']/i);
-  if (metaMatch && metaMatch[1]) {
-    return metaMatch[1];
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    credentials: "include",
+    headers: {
+      "X-Requested-With": "XMLHttpRequest",
+      "Accept": "*/*"
+    }
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed updating description (HTTP ${res.status})`);
   }
-
-  // Fallback: <input type="hidden" name="_token" value="...">
-  const inputMatch = html.match(/name=["']_token["'][^>]*value=["']([^"']+)["']/i);
-  if (inputMatch && inputMatch[1]) {
-    return inputMatch[1];
-  }
-
-  throw new Error("Could not find CSRF token. Please make sure you are logged in to crm.henryharvin.com.");
+  return res.json().catch(() => ({ ok: true }));
 }
 
 async function syncLeadToHenryHarvin(payload) {
-  const token = await fetchCsrfToken();
-
-  const form = new URLSearchParams();
-  form.append("_token", token);
-  form.append("lead_id", payload.lead_id || "");
-  if (payload.name) form.append("name", payload.name);
-  if (payload.email) form.append("email", payload.email);
-  form.append("alt_email", "");
-  form.append("countryCode", "+91");
-  if (payload.mobile) form.append("mobile", payload.mobile);
-  form.append("alt_mobile", payload.alt_mobile || "");
-  if (payload.quality) form.append("quality", payload.quality);
-  if (payload.painarea) form.append("painarea", payload.painarea);
-  if (payload.followup_time) form.append("followup_time", payload.followup_time);
-  if (payload.description) form.append("description", payload.description);
-
-  const res = await fetch(`${HH_BASE}/portal-new/update-this-lead`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-      "X-Requested-With": "XMLHttpRequest",
-      "Accept": "*/*"
-    },
-    body: form.toString()
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Update failed (HTTP ${res.status}): ${errText.slice(0, 120)}`);
+  const leadId = payload.lead_id;
+  if (!leadId) {
+    throw new Error("Missing lead_id for Official CRM sync.");
   }
+
+  const tasks = [];
+
+  if (payload.name) {
+    tasks.push(callPopupUpdate(leadId, "name", payload.name));
+  }
+  if (payload.lead_quality) {
+    tasks.push(callPopupUpdate(leadId, "lead_quality", payload.lead_quality));
+  }
+  if (payload.painarea) {
+    tasks.push(callPopupUpdate(leadId, "painarea", payload.painarea));
+  }
+  if (payload.followuptime) {
+    tasks.push(callPopupUpdate(leadId, "followuptime", payload.followuptime));
+  }
+  if (payload.language) {
+    tasks.push(callPopupUpdate(leadId, "language", payload.language));
+  }
+  if (payload.description) {
+    tasks.push(callDescriptionUpdate(leadId, payload.description));
+  }
+
+  if (tasks.length === 0) {
+    return {
+      success: true,
+      leadId,
+      message: "No Official CRM fields selected to sync.",
+      syncedAt: new Date().toISOString()
+    };
+  }
+
+  await Promise.all(tasks);
 
   const result = {
     success: true,
-    leadId: payload.lead_id,
+    leadId,
+    syncedFieldsCount: tasks.length,
     syncedAt: new Date().toISOString()
   };
 
@@ -86,5 +110,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse(failResult);
     });
 
-  return true; // Keep message channel open for async sendResponse
+  return true;
 });

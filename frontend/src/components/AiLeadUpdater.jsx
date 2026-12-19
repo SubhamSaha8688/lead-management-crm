@@ -67,6 +67,14 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
   const [instruction, setInstruction] = useState("");
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [syncToOfficial, setSyncToOfficial] = useState(true);
+  const [officialSyncFields, setOfficialSyncFields] = useState({
+    followuptime: true,
+    lead_quality: true,
+    painarea: true,
+    name: true,
+    description: true
+  });
   const [aiResult, setAiResult] = useState(null); // { summary, proposedChanges, modelUsed }
   const [showReviewModal, setShowReviewModal] = useState(false);
 
@@ -303,10 +311,10 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
       if (res.data && res.data.success && res.data.data) {
         const updatedLead = res.data.data;
 
-        // Broadcast update to Henry Harvin CRM Sync browser extension (if installed)
-        if (updatedLead.leadId) {
+        // Broadcast update to Henry Harvin CRM Sync browser extension (if installed & enabled)
+        if (syncToOfficial && updatedLead.leadId) {
           let followupFormatted = "";
-          if (updatedLead.followUpDate) {
+          if (officialSyncFields.followuptime && updatedLead.followUpDate) {
             const datePart = String(updatedLead.followUpDate).split("T")[0];
             const timePart = updatedLead.followUpTime
               ? String(updatedLead.followUpTime).slice(0, 5)
@@ -319,14 +327,11 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
               type: "HH_SYNC_LEAD_UPDATE",
               payload: {
                 lead_id: String(updatedLead.leadId),
-                name: updatedLead.name || "",
-                email: updatedLead.email || "",
-                mobile: updatedLead.phone || "",
-                alt_mobile: updatedLead.alternatePhone || "",
-                quality: updatedLead.quality || "Call Again",
-                painarea: updatedLead.nextAction || "Need Followup",
-                followup_time: followupFormatted,
-                description: commentToApply || updatedLead.reminderNote || ""
+                name: officialSyncFields.name ? (updatedLead.name || "") : "",
+                lead_quality: officialSyncFields.lead_quality ? (updatedLead.quality || "") : "",
+                painarea: officialSyncFields.painarea ? (updatedLead.nextAction || "Need Followup") : "",
+                followuptime: followupFormatted,
+                description: officialSyncFields.description ? (commentToApply || updatedLead.reminderNote || "") : ""
               }
             },
             "*"
@@ -997,6 +1002,67 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
                 );
               })}
             </div>
+
+            {/* 🔄 Official Henry Harvin CRM Sync Preview & Field Toggles */}
+            {lead?.leadId && (
+              <div
+                style={{
+                  margin: "0 1.3rem 0.9rem",
+                  padding: "0.75rem 0.9rem",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(56, 189, 248, 0.3)",
+                  background: "rgba(56, 189, 248, 0.06)",
+                  fontSize: "0.78rem"
+                }}
+              >
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.45rem",
+                    fontWeight: 700,
+                    color: "#38bdf8",
+                    cursor: "pointer",
+                    marginBottom: syncToOfficial ? "0.5rem" : 0
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={syncToOfficial}
+                    onChange={(e) => setSyncToOfficial(e.target.checked)}
+                    style={{ accentColor: "#38bdf8", cursor: "pointer" }}
+                  />
+                  <span>🔄 Also Sync to Official Henry Harvin CRM (Lead #{lead.leadId})</span>
+                </label>
+
+                {syncToOfficial && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem 1rem", paddingLeft: "1.25rem", color: "var(--text2)" }}>
+                    {[
+                      { key: "followuptime", label: "Follow-up Time" },
+                      { key: "lead_quality", label: "Quality" },
+                      { key: "painarea", label: "Pain Area" },
+                      { key: "name", label: "Name" },
+                      { key: "description", label: "Comment / Note" }
+                    ].map((item) => (
+                      <label
+                        key={item.key}
+                        style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", cursor: "pointer" }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!!officialSyncFields[item.key]}
+                          onChange={(e) =>
+                            setOfficialSyncFields((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                          }
+                          style={{ accentColor: "#38bdf8", cursor: "pointer" }}
+                        />
+                        <span>{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Modal Footer */}
             <div
