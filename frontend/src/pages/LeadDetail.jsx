@@ -7,6 +7,7 @@ import { useEmailBar } from "../context/EmailBarContext";
 import { useCallStatus } from "../context/CallStatusContext";
 import CourseSelector from "../components/CourseSelector";
 import AiLeadUpdater from "../components/AiLeadUpdater";
+import { syncToOfficialCrm } from "../utils/officialCrmSync";
 
 export default function LeadDetail({ onDataChange }) {
   const { id } = useParams();
@@ -896,16 +897,10 @@ export default function LeadDetail({ onDataChange }) {
       if (res.data && res.data.success) {
         const trimmedComment = commentText.trim();
         if (syncCommentToOfficial && lead.leadId) {
-          window.postMessage(
-            {
-              type: "HH_SYNC_LEAD_UPDATE",
-              payload: {
-                lead_id: String(lead.leadId),
-                description: trimmedComment
-              }
-            },
-            "*"
-          );
+          await syncToOfficialCrm({
+            leadId: String(lead.leadId),
+            description: trimmedComment
+          });
         }
         setLead(res.data.data);
         setCommentText("");

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import axios from "axios";
+import { syncToOfficialCrm } from "../utils/officialCrmSync";
 
 const STAGE_OPTIONS = ["New", "Contacted", "Interested", "Negotiation", "Converted", "Lost"];
 const QUALITY_OPTIONS = [
@@ -178,25 +179,6 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
     return String(val);
   };
 
-  // Listen for sync confirmation from the Henry Harvin CRM Sync browser extension
-  useEffect(() => {
-    const handleSyncResult = (event) => {
-      if (event.source !== window || !event.data) return;
-      if (event.data.type === "HH_SYNC_LEAD_RESULT") {
-        const res = event.data.payload;
-        if (typeof showToast === "function") {
-          if (res?.success) {
-            showToast("🔄 Synced to Official Henry Harvin CRM!");
-          } else {
-            showToast(`⚠️ Official CRM sync failed: ${res?.message || "Please ensure you are logged in to Henry Harvin."}`);
-          }
-        }
-      }
-    };
-    window.addEventListener("message", handleSyncResult);
-    return () => window.removeEventListener("message", handleSyncResult);
-  }, [showToast]);
-
   // Analyze the instruction with Gemini
   const handleAnalyze = async (textToAnalyze) => {
     const text = textToAnalyze || instruction;
@@ -311,7 +293,7 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
       if (res.data && res.data.success && res.data.data) {
         const updatedLead = res.data.data;
 
-        // Broadcast update to Henry Harvin CRM Sync browser extension (if installed & enabled)
+        // Sync directly to Official Henry Harvin CRM (no extension needed)
         if (syncToOfficial && updatedLead.leadId) {
           let followupFormatted = "";
           if (officialSyncFields.followuptime && updatedLead.followUpDate) {
@@ -322,24 +304,22 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
             followupFormatted = `${datePart}T${timePart}`;
           }
 
-          window.postMessage(
-            {
-              type: "HH_SYNC_LEAD_UPDATE",
-              payload: {
-                lead_id: String(updatedLead.leadId),
-                name: officialSyncFields.name ? (updatedLead.name || "") : "",
-                lead_quality: officialSyncFields.lead_quality ? (updatedLead.quality || "") : "",
-                painarea: officialSyncFields.painarea ? (updatedLead.nextAction || "Need Followup") : "",
-                followuptime: followupFormatted,
-                description: officialSyncFields.description ? (commentToApply || updatedLead.reminderNote || "") : ""
-              }
-            },
-            "*"
-          );
+          await syncToOfficialCrm({
+            leadId: String(updatedLead.leadId),
+            name: officialSyncFields.name ? (updatedLead.name || "") : "",
+            lead_quality: officialSyncFields.lead_quality ? (updatedLead.quality || "") : "",
+            painarea: officialSyncFields.painarea ? "Need Followup" : "",
+            followuptime: followupFormatted,
+            description: officialSyncFields.description ? (commentToApply || updatedLead.reminderNote || "") : ""
+          });
         }
 
         if (typeof showToast === "function") {
-          showToast("✓ AI updates applied successfully!");
+          showToast(
+            syncToOfficial && updatedLead.leadId
+              ? "✓ AI updates applied & synced to Official CRM!"
+              : "✓ AI updates applied successfully!"
+          );
         }
         if (typeof onLeadUpdated === "function") {
           onLeadUpdated(updatedLead);
