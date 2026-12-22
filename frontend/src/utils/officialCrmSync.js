@@ -86,15 +86,40 @@ export async function syncToOfficialCrm(leadId, fieldsObj = {}) {
 
   if (urls.length === 0) return { success: true, count: 0 };
 
-  await Promise.all(
-    urls.map((url) =>
-      fetch(url, {
-        method: "GET",
-        mode: "no-cors",
-        credentials: "include"
-      }).catch(() => null)
-    )
+  // Top-level navigation in a single reusable mini-popup ensures SameSite=Lax session cookies
+  // (laravel_session, cf_clearance) are always sent to crm.henryharvin.com without needing an extension.
+  const popup = window.open(
+    urls[0],
+    "hh_crm_sync_popup",
+    "width=420,height=180,left=20,top=20,resizable=yes,scrollbars=no"
   );
+
+  for (let i = 1; i < urls.length; i++) {
+    await new Promise((r) => setTimeout(r, 750));
+    try {
+      if (popup && !popup.closed) {
+        popup.location.href = urls[i];
+      } else {
+        window.open(
+          urls[i],
+          "hh_crm_sync_popup",
+          "width=420,height=180,left=20,top=20,resizable=yes,scrollbars=no"
+        );
+      }
+    } catch (_) {
+      window.open(
+        urls[i],
+        "hh_crm_sync_popup",
+        "width=420,height=180,left=20,top=20,resizable=yes,scrollbars=no"
+      );
+    }
+  }
+
+  setTimeout(() => {
+    try {
+      if (popup && !popup.closed) popup.close();
+    } catch (_) {}
+  }, 1200);
 
   return { success: true, count: urls.length };
 }
