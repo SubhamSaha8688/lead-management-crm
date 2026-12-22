@@ -1,5 +1,36 @@
 const HH_BASE = "https://crm.henryharvin.com/portal-new";
 
+export const CRM_POPUP_COLUMNS = [
+  { key: "name", label: "Customer Name", type: "text" },
+  { key: "email", label: "Email", type: "email" },
+  { key: "alt_email", label: "Alternate Email", type: "email" },
+  { key: "countryCode", label: "Country Code", type: "text", placeholder: "+91" },
+  { key: "mobile", label: "Mobile", type: "text" },
+  { key: "alt_mobile", label: "Alternate Mobile", type: "text" },
+  { key: "course", label: "Course", type: "text" },
+  {
+    key: "language",
+    label: "Language",
+    type: "select",
+    options: ["English", "Hindi", "Bengali", "Punjabi", "Urdu", "Marathi", "Telugu", "Tamil", "Gujarati", "Kannada", "Odia", "Malayalam", "Assamese"]
+  },
+  {
+    key: "lead_quality",
+    label: "Quality",
+    type: "select",
+    options: ["Paid", "Next Batch", "Hot", "Warm + NPU", "Hot + NPU", "Warm", "Cold", "Call Again", "NI", "NPU", "Incorrect", "Repeated", "Testing by developer", "No Number", "Invalid Number", "Lead Revived", "unallocated"]
+  },
+  {
+    key: "painarea",
+    label: "Pain Area",
+    type: "select",
+    options: ["Need Followup", "No Response", "Free", "Trust", "Brand", "Govt Certificate", "Trainer Profile", "Curriculum", "Other Related Course", "Fee Issue", "Next Week", "Next Month", "Classroom", "Dates", "Weekday"]
+  },
+  { key: "upselling_opportunity", label: "Upselling Opportunities", type: "text" },
+  { key: "followuptime", label: "Followup Date & Time (YYYY-MM-DD HH:MM)", type: "text", placeholder: "2026-12-23 11:00" },
+  { key: "description", label: "Description", type: "textarea" }
+];
+
 const QUALITY_MAP = {
   "Hot Lead": "Hot",
   "Warm Lead": "Warm",
@@ -17,53 +48,34 @@ export function mapQualityToOfficial(quality) {
 }
 
 /**
- * Syncs lead fields directly to Official Henry Harvin CRM via GET requests
- * using the browser's active logged-in session cookies (no extension needed).
+ * Syncs selected fields directly to Official Henry Harvin CRM via GET requests
+ * using the browser's active logged-in session cookies.
  */
-export async function syncToOfficialCrm({
-  leadId,
-  name,
-  lead_quality,
-  painarea,
-  language,
-  followuptime,
-  description
-}) {
-  if (!leadId) return { success: false, count: 0 };
+export async function syncToOfficialCrm(leadId, fieldsObj = {}) {
+  const cleanId = String(leadId || "").replace(/[^\d]/g, "");
+  if (!cleanId) return { success: false, count: 0 };
 
+  const allowedKeys = new Set(CRM_POPUP_COLUMNS.map((c) => c.key));
   const urls = [];
 
-  if (name) {
+  Object.entries(fieldsObj).forEach(([col, rawVal]) => {
+    if (!allowedKeys.has(col)) return;
+    if (rawVal === undefined || rawVal === null) return;
+    let val = String(rawVal).trim();
+    if (!val) return;
+
+    if (col === "lead_quality") {
+      val = mapQualityToOfficial(val);
+    }
+    if (col === "followuptime") {
+      // Ensure YYYY-MM-DD HH:MM format (space instead of T)
+      val = val.replace("T", " ").slice(0, 16);
+    }
+
     urls.push(
-      `${HH_BASE}/api/update-popup-lead/${encodeURIComponent(leadId)}?col=name&value=${encodeURIComponent(name)}`
+      `${HH_BASE}/api/update-popup-lead/${cleanId}?col=${encodeURIComponent(col)}&value=${encodeURIComponent(val)}`
     );
-  }
-  if (lead_quality) {
-    const mappedQuality = mapQualityToOfficial(lead_quality);
-    urls.push(
-      `${HH_BASE}/api/update-popup-lead/${encodeURIComponent(leadId)}?col=lead_quality&value=${encodeURIComponent(mappedQuality)}`
-    );
-  }
-  if (painarea) {
-    urls.push(
-      `${HH_BASE}/api/update-popup-lead/${encodeURIComponent(leadId)}?col=painarea&value=${encodeURIComponent(painarea)}`
-    );
-  }
-  if (language) {
-    urls.push(
-      `${HH_BASE}/api/update-popup-lead/${encodeURIComponent(leadId)}?col=language&value=${encodeURIComponent(language)}`
-    );
-  }
-  if (followuptime) {
-    urls.push(
-      `${HH_BASE}/api/update-popup-lead/${encodeURIComponent(leadId)}?col=followuptime&value=${encodeURIComponent(followuptime)}`
-    );
-  }
-  if (description) {
-    urls.push(
-      `${HH_BASE}/des/for/update?l_id=${encodeURIComponent(leadId)}&des=${encodeURIComponent(description)}`
-    );
-  }
+  });
 
   if (urls.length === 0) return { success: true, count: 0 };
 

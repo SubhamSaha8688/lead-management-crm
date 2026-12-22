@@ -7,7 +7,7 @@ import { useEmailBar } from "../context/EmailBarContext";
 import { useCallStatus } from "../context/CallStatusContext";
 import CourseSelector from "../components/CourseSelector";
 import AiLeadUpdater from "../components/AiLeadUpdater";
-import { syncToOfficialCrm } from "../utils/officialCrmSync";
+import { syncToOfficialCrm, CRM_POPUP_COLUMNS, mapQualityToOfficial } from "../utils/officialCrmSync";
 
 export default function LeadDetail({ onDataChange }) {
   const { id } = useParams();
@@ -32,6 +32,64 @@ export default function LeadDetail({ onDataChange }) {
   const [selectedOutcome, setSelectedOutcome] = useState("Connected — Interested");
   const [addingComment, setAddingComment] = useState(false);
   const [syncCommentToOfficial, setSyncCommentToOfficial] = useState(true);
+
+  // Manual 13-Field Official CRM Sync Modal
+  const [showOfficialSyncModal, setShowOfficialSyncModal] = useState(false);
+  const [officialForm, setOfficialForm] = useState({});
+  const [officialChecked, setOfficialChecked] = useState({});
+  const [syncingOfficial, setSyncingOfficial] = useState(false);
+
+  const openOfficialSyncModal = () => {
+    if (!lead) return;
+    const datePart = lead.followUpDate ? String(lead.followUpDate).split("T")[0] : "";
+    const timePart = lead.followUpTime ? String(lead.followUpTime).slice(0, 5) : "11:00";
+    setOfficialForm({
+      name: lead.name || "",
+      email: lead.email || "",
+      alt_email: "",
+      countryCode: "+91",
+      mobile: lead.phone || "",
+      alt_mobile: lead.alternatePhone || "",
+      course: lead.enrolledCourses?.[0]?.courseName || lead.courseName || "",
+      language: "English",
+      lead_quality: mapQualityToOfficial(lead.quality) || "Warm",
+      painarea: "Need Followup",
+      upselling_opportunity: "",
+      followuptime: datePart ? `${datePart} ${timePart}` : "",
+      description: lead.reminderNote || ""
+    });
+    setOfficialChecked({
+      lead_quality: true,
+      painarea: true,
+      followuptime: Boolean(datePart),
+      description: Boolean(lead.reminderNote)
+    });
+    setShowOfficialSyncModal(true);
+  };
+
+  const handleManualOfficialSync = async () => {
+    if (!lead?.leadId) return;
+    const payload = {};
+    CRM_POPUP_COLUMNS.forEach(({ key }) => {
+      if (officialChecked[key] && officialForm[key] && String(officialForm[key]).trim()) {
+        payload[key] = String(officialForm[key]).trim();
+      }
+    });
+    if (Object.keys(payload).length === 0) {
+      alert("Please tick at least one field with a value to sync.");
+      return;
+    }
+    try {
+      setSyncingOfficial(true);
+      await syncToOfficialCrm(lead.leadId, payload);
+      showToast(`🔄 Synced ${Object.keys(payload).length} field(s) to Official CRM!`);
+      setShowOfficialSyncModal(false);
+    } catch (err) {
+      alert("Sync failed: " + err.message);
+    } finally {
+      setSyncingOfficial(false);
+    }
+  };
 
   // Post-Call Follow-up Scheduler inside interaction section
   const [showFollowUpPrompt, setShowFollowUpPrompt] = useState(false);
@@ -897,8 +955,7 @@ export default function LeadDetail({ onDataChange }) {
       if (res.data && res.data.success) {
         const trimmedComment = commentText.trim();
         if (syncCommentToOfficial && lead.leadId) {
-          await syncToOfficialCrm({
-            leadId: String(lead.leadId),
+          await syncToOfficialCrm(lead.leadId, {
             description: trimmedComment
           });
         }
@@ -1929,6 +1986,22 @@ export default function LeadDetail({ onDataChange }) {
           <Link to={`/edit/${lead._id}`} className="btn btn-secondary">
             ✏️ Full Edit Form
           </Link>
+          {lead.leadId && (
+            <button
+              type="button"
+              onClick={openOfficialSyncModal}
+              className="btn"
+              style={{
+                background: "rgba(56, 189, 248, 0.14)",
+                color: "#38bdf8",
+                border: "1px solid rgba(56, 189, 248, 0.4)",
+                fontWeight: 700
+              }}
+              title="Manually edit and sync any of the 13 Official Henry Harvin CRM fields"
+            >
+              🔄 Official CRM
+            </button>
+          )}
           <button
             type="button"
             onClick={handleVoicemailToggle}
@@ -3824,6 +3897,143 @@ export default function LeadDetail({ onDataChange }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Manual 13-Field Official Henry Harvin CRM Sync Modal */}
+      {showOfficialSyncModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(10, 15, 29, 0.78)",
+            backdropFilter: "blur(5px)",
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem"
+          }}
+          onClick={() => setShowOfficialSyncModal(false)}
+        >
+          <div
+            className="card"
+            style={{
+              width: "100%",
+              maxWidth: "680px",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              padding: "1.25rem",
+              background: "var(--surface)",
+              border: "1px solid rgba(56, 189, 248, 0.35)"
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1.05rem", color: "#38bdf8" }}>
+                  🔄 Official Henry Harvin CRM — Manual 13-Field Sync
+                </h3>
+                <div style={{ fontSize: "0.78rem", color: "var(--text3)", marginTop: "0.2rem" }}>
+                  Lead #{lead.leadId} • Tick only the fields you want to update in Official CRM
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowOfficialSyncModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "0.75rem" }}>
+              {CRM_POPUP_COLUMNS.map((col) => (
+                <div
+                  key={col.key}
+                  style={{
+                    gridColumn: col.type === "textarea" ? "1 / -1" : undefined,
+                    padding: "0.6rem 0.75rem",
+                    borderRadius: "8px",
+                    border: officialChecked[col.key] ? "1px solid rgba(56, 189, 248, 0.5)" : "1px solid var(--border)",
+                    background: officialChecked[col.key] ? "rgba(56, 189, 248, 0.06)" : "var(--surface2)"
+                  }}
+                >
+                  <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.35rem", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={!!officialChecked[col.key]}
+                      onChange={(e) => setOfficialChecked((prev) => ({ ...prev, [col.key]: e.target.checked }))}
+                      style={{ accentColor: "#38bdf8", cursor: "pointer" }}
+                    />
+                    <span>{col.label}</span>
+                  </label>
+
+                  {col.type === "select" ? (
+                    <select
+                      className="form-control"
+                      value={officialForm[col.key] || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOfficialForm((prev) => ({ ...prev, [col.key]: val }));
+                        if (val) setOfficialChecked((prev) => ({ ...prev, [col.key]: true }));
+                      }}
+                      style={{ fontSize: "0.82rem", padding: "0.35rem 0.5rem" }}
+                    >
+                      <option value="">-- Select --</option>
+                      {col.options.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  ) : col.type === "textarea" ? (
+                    <textarea
+                      className="form-control"
+                      rows={2}
+                      value={officialForm[col.key] || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOfficialForm((prev) => ({ ...prev, [col.key]: val }));
+                        if (val.trim()) setOfficialChecked((prev) => ({ ...prev, [col.key]: true }));
+                      }}
+                      placeholder="Call notes / remarks..."
+                      style={{ fontSize: "0.82rem", padding: "0.4rem 0.55rem" }}
+                    />
+                  ) : (
+                    <input
+                      type={col.type}
+                      className="form-control"
+                      value={officialForm[col.key] || ""}
+                      placeholder={col.placeholder || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOfficialForm((prev) => ({ ...prev, [col.key]: val }));
+                        if (val.trim()) setOfficialChecked((prev) => ({ ...prev, [col.key]: true }));
+                      }}
+                      style={{ fontSize: "0.82rem", padding: "0.35rem 0.5rem" }}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem", marginTop: "1rem" }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowOfficialSyncModal(false)}
+                disabled={syncingOfficial}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleManualOfficialSync}
+                disabled={syncingOfficial}
+              >
+                {syncingOfficial ? "Syncing..." : "🔄 Sync Selected to Official CRM"}
+              </button>
+            </div>
           </div>
         </div>
       )}

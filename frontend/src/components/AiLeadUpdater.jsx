@@ -73,7 +73,6 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
     followuptime: true,
     lead_quality: true,
     painarea: true,
-    name: true,
     description: true
   });
   const [aiResult, setAiResult] = useState(null); // { summary, proposedChanges, modelUsed }
@@ -293,7 +292,7 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
       if (res.data && res.data.success && res.data.data) {
         const updatedLead = res.data.data;
 
-        // Sync directly to Official Henry Harvin CRM (no extension needed)
+        // Sync directly to Official Henry Harvin CRM (automatic fields only: quality, painarea, followuptime, description)
         if (syncToOfficial && updatedLead.leadId) {
           let followupFormatted = "";
           if (officialSyncFields.followuptime && updatedLead.followUpDate) {
@@ -301,12 +300,10 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
             const timePart = updatedLead.followUpTime
               ? String(updatedLead.followUpTime).slice(0, 5)
               : "11:00";
-            followupFormatted = `${datePart}T${timePart}`;
+            followupFormatted = `${datePart} ${timePart}`;
           }
 
-          await syncToOfficialCrm({
-            leadId: String(updatedLead.leadId),
-            name: officialSyncFields.name ? (updatedLead.name || "") : "",
+          await syncToOfficialCrm(updatedLead.leadId, {
             lead_quality: officialSyncFields.lead_quality ? (updatedLead.quality || "") : "",
             painarea: officialSyncFields.painarea ? "Need Followup" : "",
             followuptime: followupFormatted,
@@ -1021,8 +1018,7 @@ export default function AiLeadUpdater({ lead, onLeadUpdated, showToast }) {
                       { key: "followuptime", label: "Follow-up Time" },
                       { key: "lead_quality", label: "Quality" },
                       { key: "painarea", label: "Pain Area" },
-                      { key: "name", label: "Name" },
-                      { key: "description", label: "Comment / Note" }
+                      { key: "description", label: "Description / Note" }
                     ].map((item) => (
                       <label
                         key={item.key}
