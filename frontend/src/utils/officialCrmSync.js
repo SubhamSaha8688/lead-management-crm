@@ -72,6 +72,13 @@ export async function syncToOfficialCrm(leadId, fieldsObj = {}) {
       val = val.replace("T", " ").slice(0, 16);
     }
 
+    if (col === "description") {
+      urls.push(
+        `${HH_BASE}/des/for/update?l_id=${cleanId}&des=${encodeURIComponent(val)}`
+      );
+      return;
+    }
+
     urls.push(
       `${HH_BASE}/api/update-popup-lead/${cleanId}?col=${encodeURIComponent(col)}&value=${encodeURIComponent(val)}`
     );
