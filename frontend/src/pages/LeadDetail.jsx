@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import axios from "axios";
-import { getWhatsAppUrl, openWhatsAppChat, WHATSAPP_TAB_NAME, generateWhatsAppMessage, renderWhatsAppTemplate } from "../utils/whatsapp";
+import { getWhatsAppUrl, openWhatsAppChat, WHATSAPP_TAB_NAME, generateWhatsAppMessage, renderWhatsAppTemplate, whatsAppToHtml } from "../utils/whatsapp";
 import { useWhatsAppBar } from "../context/WhatsAppBarContext";
 import { useEmailBar } from "../context/EmailBarContext";
 import { useCallStatus } from "../context/CallStatusContext";
@@ -38,6 +38,32 @@ export default function LeadDetail({ onDataChange }) {
   const [officialForm, setOfficialForm] = useState({});
   const [officialChecked, setOfficialChecked] = useState({});
   const [syncingOfficial, setSyncingOfficial] = useState(false);
+
+  // AI WhatsApp Message Composer Modal
+  const [showAiWaModal, setShowAiWaModal] = useState(false);
+  const [aiWaLoading, setAiWaLoading] = useState(false);
+  const [aiWaDraft, setAiWaDraft] = useState("");
+  const [aiWaError, setAiWaError] = useState("");
+
+  const handleOpenAiWhatsApp = async () => {
+    if (!lead) return;
+    setShowAiWaModal(true);
+    setAiWaLoading(true);
+    setAiWaError("");
+    setAiWaDraft("");
+    try {
+      const res = await axios.post(`/api/leads/${lead._id}/ai-whatsapp-draft`);
+      if (res.data && res.data.success && res.data.message) {
+        setAiWaDraft(res.data.message);
+      } else {
+        setAiWaError("AI could not generate a draft. Please try again.");
+      }
+    } catch (err) {
+      setAiWaError(err.response?.data?.message || err.message || "Failed to generate AI WhatsApp message.");
+    } finally {
+      setAiWaLoading(false);
+    }
+  };
 
   const openOfficialSyncModal = () => {
     if (!lead) return;
@@ -1609,25 +1635,18 @@ export default function LeadDetail({ onDataChange }) {
 
           {lead.phone && (
             <div style={{ display: "inline-flex", position: "relative" }}>
-              <a
-                href={getWhatsAppUrl(lead.phone, generateWhatsAppMessage(lead, "greeting"))}
-                target={WHATSAPP_TAB_NAME}
-                onClick={(e) =>
-                  openWhatsAppChat(
-                    lead.phone,
-                    generateWhatsAppMessage(lead, "greeting"),
-                    e
-                  )
-                }
+              <button
+                type="button"
+                onClick={handleOpenAiWhatsApp}
                 className="btn btn-success"
                 style={{
                   borderTopRightRadius: 0,
                   borderBottomRightRadius: 0
                 }}
-                title="Opens in existing WhatsApp Web tab with personalized greeting"
+                title="AI-crafted personalized WhatsApp message based on all comments & history"
               >
-                💬 WhatsApp
-              </a>
+                ✨ WhatsApp AI
+              </button>
               <button
                 type="button"
                 className="btn btn-success"
@@ -4033,6 +4052,140 @@ export default function LeadDetail({ onDataChange }) {
               >
                 {syncingOfficial ? "Syncing..." : "🔄 Sync Selected to Official CRM"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* AI WhatsApp Message Composer Modal */}
+      {showAiWaModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(10, 15, 29, 0.78)",
+            backdropFilter: "blur(5px)",
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem"
+          }}
+          onClick={() => setShowAiWaModal(false)}
+        >
+          <div
+            className="card"
+            style={{
+              width: "100%",
+              maxWidth: "660px",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              padding: "1.25rem",
+              background: "var(--surface)",
+              border: "1px solid rgba(34, 197, 94, 0.4)"
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1.05rem", color: "#22c55e" }}>
+                  ✨ AI Personalized WhatsApp Message
+                </h3>
+                <div style={{ fontSize: "0.78rem", color: "var(--text3)", marginTop: "0.2rem" }}>
+                  Crafted from {lead.name}'s comments, course & follow-up schedule • Henry Harvin Education
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowAiWaModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {aiWaLoading ? (
+              <div style={{ padding: "2rem 1rem", textAlign: "center", color: "var(--text2)" }}>
+                <div style={{ fontSize: "1.5rem", marginBottom: "0.5rem" }}>🤖</div>
+                <div style={{ fontWeight: 700 }}>Gemini AI is reading {lead.name}'s comments & history...</div>
+                <div style={{ fontSize: "0.8rem", color: "var(--text3)", marginTop: "0.25rem" }}>
+                  Structuring a personalized WhatsApp message with *bold* & _italic_ formatting
+                </div>
+              </div>
+            ) : aiWaError ? (
+              <div style={{ padding: "1rem", borderRadius: "8px", background: "rgba(239, 68, 68, 0.1)", color: "#f87171", fontSize: "0.85rem" }}>
+                ⚠️ {aiWaError}
+              </div>
+            ) : (
+              <>
+                <div style={{ marginBottom: "0.75rem" }}>
+                  <label style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--text2)", display: "block", marginBottom: "0.35rem" }}>
+                    Edit Message (WhatsApp *bold* & _italic_):
+                  </label>
+                  <textarea
+                    className="form-control"
+                    rows={8}
+                    value={aiWaDraft}
+                    onChange={(e) => setAiWaDraft(e.target.value)}
+                    style={{ fontSize: "0.85rem", lineHeight: 1.5 }}
+                  />
+                </div>
+
+                {aiWaDraft && (
+                  <div style={{ marginBottom: "1rem" }}>
+                    <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text3)", marginBottom: "0.3rem" }}>
+                      WhatsApp Preview:
+                    </div>
+                    <div
+                      style={{
+                        padding: "0.85rem 1rem",
+                        borderRadius: "10px",
+                        background: "#0b141a",
+                        color: "#e9edef",
+                        border: "1px solid rgba(34, 197, 94, 0.25)",
+                        fontSize: "0.84rem",
+                        lineHeight: 1.55
+                      }}
+                      dangerouslySetInnerHTML={{ __html: whatsAppToHtml(aiWaDraft) }}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginTop: "1rem" }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleOpenAiWhatsApp}
+                disabled={aiWaLoading}
+              >
+                🔄 Regenerate
+              </button>
+
+              <div style={{ display: "flex", gap: "0.5rem" }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={!aiWaDraft || aiWaLoading}
+                  onClick={() => {
+                    navigator.clipboard.writeText(aiWaDraft);
+                    showToast("📋 Copied AI WhatsApp message!");
+                  }}
+                >
+                  📋 Copy
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-success btn-sm"
+                  disabled={!aiWaDraft || aiWaLoading}
+                  onClick={(e) => {
+                    openWhatsAppChat(lead.phone, aiWaDraft, e);
+                    setShowAiWaModal(false);
+                  }}
+                >
+                  🚀 Send via WhatsApp Web
+                </button>
+              </div>
             </div>
           </div>
         </div>

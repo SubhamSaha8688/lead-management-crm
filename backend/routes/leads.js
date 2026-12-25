@@ -4104,4 +4104,114 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
+// POST /api/leads/:id/ai-whatsapp-draft - Generate personalized, structured WhatsApp message using Gemini AI
+router.post("/:id/ai-whatsapp-draft", async (req, res) => {
+  try {
+    const lead = await findLeadByIdOrCustomId(req.params.id);
+    if (!lead) {
+      return res.status(404).json({ success: false, message: "Lead not found" });
+    }
+
+    const geminiKeys = getGeminiKeys();
+    if (!geminiKeys.length) {
+      return res.status(500).json({
+        success: false,
+        message: "Gemini API key is not configured."
+      });
+    }
+
+    const now = new Date();
+    const istDateStr = now.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric"
+    });
+    const istTime12 = now.toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    });
+
+    const courseName =
+      lead.enrolledCourses && lead.enrolledCourses.length > 0
+        ? lead.enrolledCourses.map((c) => c.courseName).join(", ")
+        : lead.courseName || "Training Program";
+
+    const recentComments = (lead.comments || [])
+      .slice(-8)
+      .reverse()
+      .map((c, idx) => `${idx + 1}. [${c.outcome || "Note"}] ${c.text}`)
+      .join("\n");
+
+    const followUpStr = lead.followUpDate
+      ? `${lead.followUpDate.toISOString().split("T")[0]}${lead.followUpTime ? ` at ${lead.followUpTime}` : ""}`
+      : "Not scheduled";
+
+    const systemPrompt = `You are an expert academic counselor assistant for Subham at Henry Harvin Education.
+Your job is to read a student's complete CRM profile and interaction history, think carefully about where the conversation left off, and craft a warm, highly personalized, well-structured WhatsApp message ready to send.
+
+CRITICAL BRANDING & FORMATTING RULES:
+1. Counselor & Brand: Always introduce as *Subham* from *Henry Harvin Education* (NEVER mention "Kazumi" or any other sub-brand—always use *Henry Harvin Education*).
+2. WhatsApp Native Formatting ONLY:
+   - Use single asterisks for bold: *text* (NEVER **text**).
+   - Use single underscores for italic: _text_
+   - Use clean bullet points: •
+   - Keep paragraphs short, scannable, and well-spaced for mobile reading.
+3. Context-Aware Content:
+   - Read the latest comments/interactions carefully! If the call got cut off mid-pitch, acknowledge it naturally. If they asked for syllabus/brochure/fees/scholarship, address it. If a callback is scheduled (e.g., today at 5:30 PM), mention it clearly.
+   - If the student is interested in a specific track (e.g., JLPT N5-N3, Six Sigma, etc.), include a crisp 2-3 bullet roadmap or key highlights.
+   - End with a friendly, low-friction call to action (e.g., asking if weekday or weekend batches suit them, or confirming the callback time).
+4. Output ONLY raw JSON in this exact format:
+   { "message": "your formatted WhatsApp message here" }`;
+
+    const userPrompt = `Current Date & Time (IST): ${istDateStr}, ${istTime12}
+Student Name: ${lead.name || "there"}
+Course: ${courseName}
+Stage: ${lead.stage || "New"} | Quality: ${lead.quality || "Warm Lead"}
+Scheduled Follow-up: ${followUpStr}
+Next Action: ${lead.nextAction || "None"}
+Reminder Note: ${lead.reminderNote || "None"}
+
+Recent Interaction History (newest first):
+${recentComments || "No prior comments yet."}`;
+
+    const modelsToTry = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+    let parsed = null;
+    let lastErr = null;
+
+    for (const key of geminiKeys) {
+      for (const model of modelsToTry) {
+        try {
+          const aiText = await callGeminiText(key, model, systemPrompt, userPrompt);
+          if (aiText && aiText.message) {
+            parsed = aiText;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      if (parsed) break;
+    }
+
+    if (!parsed || !parsed.message) {
+      throw new Error(lastErr?.message || "Failed to generate AI WhatsApp message.");
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: parsed.message
+    });
+  } catch (error) {
+    console.error("AI WhatsApp draft error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "AI WhatsApp draft error: " + error.message
+    });
+  }
+});
+
 module.exports = router;
