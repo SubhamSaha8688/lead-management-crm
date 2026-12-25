@@ -4186,10 +4186,12 @@ ${recentComments || "No prior comments yet."}`;
     for (const key of fastKeys) {
       for (const model of fastModels) {
         try {
-          const aiText = await callGeminiText(key, model, systemPrompt, userPrompt);
-          if (aiText && aiText.message) {
-            parsed = aiText;
+          const aiRes = await callGeminiText(key, model, systemPrompt, userPrompt);
+          if (aiRes && aiRes.ok && aiRes.data && aiRes.data.message) {
+            parsed = aiRes.data;
             break;
+          } else if (aiRes && !aiRes.ok) {
+            lastErr = new Error(aiRes.error || `HTTP ${aiRes.status}`);
           }
         } catch (err) {
           lastErr = err;
