@@ -25,6 +25,9 @@ export default function Settings({ onDataChange }) {
   const [voicemailExtendedSnoozeDays, setVoicemailExtendedSnoozeDays] = useState(45);
   const [timerQuickIncrements, setTimerQuickIncrements] = useState([30, 60, 120, 180, 300]);
   const [overdueLeadDays, setOverdueLeadDays] = useState(3);
+  const [activeEvents, setActiveEvents] = useState([]);
+  const [newEventTitle, setNewEventTitle] = useState("");
+  const [newEventDetails, setNewEventDetails] = useState("");
 
   // Today's metrics state
   const [todayMetrics, setTodayMetrics] = useState(null);
@@ -57,6 +60,7 @@ export default function Settings({ onDataChange }) {
           setTimerQuickIncrements(d.timerQuickIncrements);
         }
         if (d.overdueLeadDays !== undefined) setOverdueLeadDays(d.overdueLeadDays);
+        if (Array.isArray(d.activeEvents)) setActiveEvents(d.activeEvents);
 
         setTodayMetrics(d);
       }
@@ -87,7 +91,8 @@ export default function Settings({ onDataChange }) {
         voicemailDefaultSnoozeDays: Math.max(1, Number(voicemailDefaultSnoozeDays) || 30),
         voicemailExtendedSnoozeDays: Math.max(1, Number(voicemailExtendedSnoozeDays) || 45),
         timerQuickIncrements: timerQuickIncrements,
-        overdueLeadDays: Math.max(1, Number(overdueLeadDays) || 3)
+        overdueLeadDays: Math.max(1, Number(overdueLeadDays) || 3),
+        activeEvents
       };
 
       const res = await axios.put("/api/settings", payload);
@@ -620,6 +625,97 @@ export default function Settings({ onDataChange }) {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* ACTIVE EVENTS, WEBINARS & OFFERS FOR AI WHATSAPP */}
+        <div className="card-padded" style={{ marginBottom: "1.5rem" }}>
+          <h3 className="section-title" style={{ marginBottom: "0.25rem" }}>
+            🎉 Active Events, Webinars & Offers (For AI WhatsApp)
+          </h3>
+          <p className="section-subtitle" style={{ marginBottom: "1rem" }}>
+            Add ongoing scholarships, live demos, or upcoming batch dates. <strong>✨ WhatsApp AI</strong> automatically reads these and mentions relevant ones in student messages.
+          </p>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr auto", gap: "0.5rem", marginBottom: "1rem", alignItems: "center" }}>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Event title (e.g. Year-End 30% Scholarship)"
+              value={newEventTitle}
+              onChange={(e) => setNewEventTitle(e.target.value)}
+            />
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Details (e.g. Valid till Dec 31 on all courses)"
+              value={newEventDetails}
+              onChange={(e) => setNewEventDetails(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                if (!newEventTitle.trim()) return;
+                setActiveEvents((prev) => [
+                  ...prev,
+                  { title: newEventTitle.trim(), details: newEventDetails.trim(), active: true }
+                ]);
+                setNewEventTitle("");
+                setNewEventDetails("");
+              }}
+            >
+              + Add Event
+            </button>
+          </div>
+
+          {activeEvents.length === 0 ? (
+            <div style={{ fontSize: "0.82rem", color: "var(--text3)", fontStyle: "italic" }}>
+              No active events added yet. Add one above and click "Save Schedule & Target" below.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              {activeEvents.map((ev, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "0.75rem",
+                    padding: "0.55rem 0.75rem",
+                    borderRadius: "8px",
+                    border: "1px solid var(--border)",
+                    background: ev.active !== false ? "rgba(16, 185, 129, 0.06)" : "var(--surface2)"
+                  }}
+                >
+                  <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", cursor: "pointer", flex: 1 }}>
+                    <input
+                      type="checkbox"
+                      checked={ev.active !== false}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setActiveEvents((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, active: checked } : item))
+                        );
+                      }}
+                    />
+                    <span style={{ fontSize: "0.84rem" }}>
+                      <strong>{ev.title}</strong>
+                      {ev.details ? <span style={{ color: "var(--text3)" }}> — {ev.details}</span> : null}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setActiveEvents((prev) => prev.filter((_, i) => i !== idx))}
+                    style={{ color: "#f87171", borderColor: "rgba(248, 113, 113, 0.3)" }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* SAVE ACTIONS */}

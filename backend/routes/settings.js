@@ -146,6 +146,7 @@ router.get("/", async (req, res) => {
         targetPresetsMinutes: Array.isArray(settings.targetPresetsMinutes) && settings.targetPresetsMinutes.length > 0
           ? settings.targetPresetsMinutes
           : [60, 75, 90, 105, 120, 150, 180],
+        activeEvents: Array.isArray(settings.activeEvents) ? settings.activeEvents : [],
         overdueLeadDays: settings.overdueLeadDays ?? 3,
         todayTargetMinutes: todayTargetMinutes,
         isTodayCustomTarget: Boolean(todayTargetEntry),
@@ -183,6 +184,7 @@ router.put("/", async (req, res) => {
       voicemailExtendedSnoozeDays,
       timerQuickIncrements,
       targetPresetsMinutes,
+      activeEvents,
       overdueLeadDays
     } = req.body;
 
@@ -209,6 +211,15 @@ router.put("/", async (req, res) => {
     }
     if (Array.isArray(targetPresetsMinutes) && targetPresetsMinutes.length > 0) {
       settings.targetPresetsMinutes = targetPresetsMinutes.map((n) => Math.max(1, Number(n)));
+    }
+    if (Array.isArray(activeEvents)) {
+      settings.activeEvents = activeEvents
+        .filter((ev) => ev && (ev.title || ev.details))
+        .map((ev) => ({
+          title: String(ev.title || "").trim(),
+          details: String(ev.details || "").trim(),
+          active: ev.active !== false
+        }));
     }
     if (overdueLeadDays !== undefined && !isNaN(Number(overdueLeadDays))) {
       settings.overdueLeadDays = Math.max(1, Number(overdueLeadDays));

@@ -59,6 +59,17 @@ const settingSchema = new mongoose.Schema(
       type: [Number],
       default: [60, 75, 90, 105, 120, 150, 180]
     },
+    // Active Events, Webinars & Offers for AI WhatsApp Composer
+    activeEvents: {
+      type: [
+        {
+          title: { type: String, trim: true, default: "" },
+          details: { type: String, trim: true, default: "" },
+          active: { type: Boolean, default: true }
+        }
+      ],
+      default: []
+    },
     // Stale / overdue lead follow-up threshold in days
     overdueLeadDays: {
       type: Number,

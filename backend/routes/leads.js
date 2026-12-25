@@ -4150,6 +4150,34 @@ router.post("/:id/ai-whatsapp-draft", async (req, res) => {
       ? `${lead.followUpDate.toISOString().split("T")[0]}${lead.followUpTime ? ` at ${lead.followUpTime}` : ""}`
       : "Not scheduled";
 
+    // Load official course fees & details
+    let courseCatalogText = "";
+    try {
+      const dbCourses = await Course.find({ active: true }).select("name fee duration description").lean();
+      const entries = dbCourses.map(
+        (c) => `• ${c.name}: Official Fee ₹${Number(c.fee || 0).toLocaleString("en-IN")}${c.duration ? ` | Duration: ${c.duration}` : ""}`
+      );
+      COURSE_CATALOG.forEach((cat) => {
+        if (!entries.some((e) => e.toLowerCase().includes(cat.displayName.toLowerCase()))) {
+          entries.push(`• ${cat.displayName}: Official Fee ₹${Number(cat.defaultFee || 0).toLocaleString("en-IN")}`);
+        }
+      });
+      courseCatalogText = entries.slice(0, 40).join("\n");
+    } catch (_) {}
+
+    // Load ongoing events, webinars & offers from Settings
+    let activeEventsText = "None currently active.";
+    try {
+      const Setting = require("../models/Setting");
+      const settingDoc = await Setting.findOne({ key: "default" }).select("activeEvents").lean();
+      const enabledEvents = (settingDoc?.activeEvents || []).filter((ev) => ev && ev.active !== false && ev.title);
+      if (enabledEvents.length > 0) {
+        activeEventsText = enabledEvents
+          .map((ev, i) => `${i + 1}. *${ev.title}*${ev.details ? `: ${ev.details}` : ""}`)
+          .join("\n");
+      }
+    } catch (_) {}
+
     const systemPrompt = `You are an expert academic counselor assistant for Subham at Henry Harvin Education.
 Your job is to read a student's complete CRM profile and interaction history, think carefully about where the conversation left off, and craft a warm, highly personalized, well-structured WhatsApp message ready to send.
 
@@ -4176,7 +4204,13 @@ Next Action: ${lead.nextAction || "None"}
 Reminder Note: ${lead.reminderNote || "None"}
 
 Recent Interaction History (newest first):
-${recentComments || "No prior comments yet."}`;
+${recentComments || "No prior comments yet."}
+
+Official Henry Harvin Course Catalog & Fees (use exact fees if student asks or if relevant):
+${courseCatalogText || "Standard catalog fees apply."}
+
+Ongoing Events, Webinars & Offers (mention relevant ones naturally if helpful for this student):
+${activeEventsText}`;
 
     let parsed = null;
     let lastErr = null;
