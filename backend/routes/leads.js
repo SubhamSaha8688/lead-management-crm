@@ -4112,7 +4112,7 @@ router.post("/:id/ai-whatsapp-draft", async (req, res) => {
       return res.status(404).json({ success: false, message: "Lead not found" });
     }
 
-    const geminiKeys = getGeminiKeys();
+    const geminiKeys = getRotatedGeminiKeys();
     if (!geminiKeys.length) {
       return res.status(500).json({
         success: false,
