@@ -4178,12 +4178,11 @@ Reminder Note: ${lead.reminderNote || "None"}
 Recent Interaction History (newest first):
 ${recentComments || "No prior comments yet."}`;
 
-    const modelsToTry = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
     let parsed = null;
     let lastErr = null;
 
     for (const key of geminiKeys) {
-      for (const model of modelsToTry) {
+      for (const model of GEMINI_TEXT_MODELS) {
         try {
           const aiText = await callGeminiText(key, model, systemPrompt, userPrompt);
           if (aiText && aiText.message) {
