@@ -4180,9 +4180,11 @@ ${recentComments || "No prior comments yet."}`;
 
     let parsed = null;
     let lastErr = null;
+    const fastKeys = geminiKeys.slice(0, 2);
+    const fastModels = GEMINI_TEXT_MODELS.slice(0, 2);
 
-    for (const key of geminiKeys) {
-      for (const model of GEMINI_TEXT_MODELS) {
+    for (const key of fastKeys) {
+      for (const model of fastModels) {
         try {
           const aiText = await callGeminiText(key, model, systemPrompt, userPrompt);
           if (aiText && aiText.message) {
