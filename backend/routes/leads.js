@@ -4107,6 +4107,7 @@ router.delete("/:id", async (req, res) => {
 // POST /api/leads/:id/ai-whatsapp-draft - Generate personalized, structured WhatsApp message using Gemini AI
 router.post("/:id/ai-whatsapp-draft", async (req, res) => {
   try {
+    const { instruction = "", currentDraft = "" } = req.body || {};
     const lead = await findLeadByIdOrCustomId(req.params.id);
     if (!lead) {
       return res.status(404).json({ success: false, message: "Lead not found" });
@@ -4210,7 +4211,11 @@ Official Henry Harvin Course Catalog & Fees (use exact fees if student asks or i
 ${courseCatalogText || "Standard catalog fees apply."}
 
 Ongoing Events, Webinars & Offers (mention relevant ones naturally if helpful for this student):
-${activeEventsText}`;
+${activeEventsText}${
+      instruction && instruction.trim()
+        ? `\n\n${currentDraft ? `Current Draft to Restructure:\n"""\n${currentDraft}\n"""\n\n` : ""}COUNSELOR'S CUSTOM INSTRUCTION (HIGHEST PRIORITY — follow this strictly when restructuring the message):\n${instruction.trim()}`
+        : ""
+    }`;
 
     let parsed = null;
     let lastErr = null;

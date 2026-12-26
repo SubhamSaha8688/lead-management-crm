@@ -44,17 +44,26 @@ export default function LeadDetail({ onDataChange }) {
   const [aiWaLoading, setAiWaLoading] = useState(false);
   const [aiWaDraft, setAiWaDraft] = useState("");
   const [aiWaError, setAiWaError] = useState("");
+  const [aiWaInstruction, setAiWaInstruction] = useState("");
 
-  const handleOpenAiWhatsApp = async () => {
+  const handleOpenAiWhatsApp = async (customInstruction = "") => {
     if (!lead) return;
+    const isRefine = typeof customInstruction === "string" && customInstruction.trim().length > 0;
     setShowAiWaModal(true);
     setAiWaLoading(true);
     setAiWaError("");
-    setAiWaDraft("");
+    if (!isRefine) {
+      setAiWaDraft("");
+      setAiWaInstruction("");
+    }
     try {
-      const res = await axios.post(`/api/leads/${lead._id}/ai-whatsapp-draft`);
+      const res = await axios.post(`/api/leads/${lead._id}/ai-whatsapp-draft`, {
+        instruction: isRefine ? customInstruction.trim() : "",
+        currentDraft: isRefine ? aiWaDraft : ""
+      });
       if (res.data && res.data.success && res.data.message) {
         setAiWaDraft(res.data.message);
+        if (isRefine) setAiWaInstruction("");
       } else {
         setAiWaError("AI could not generate a draft. Please try again.");
       }
@@ -4123,11 +4132,69 @@ export default function LeadDetail({ onDataChange }) {
                   </label>
                   <textarea
                     className="form-control"
-                    rows={8}
+                    rows={7}
                     value={aiWaDraft}
                     onChange={(e) => setAiWaDraft(e.target.value)}
-                    style={{ fontSize: "0.85rem", lineHeight: 1.5 }}
+                    style={{ width: "100%", boxSizing: "border-box", fontSize: "0.85rem", lineHeight: 1.5 }}
                   />
+                </div>
+
+                {/* Multi-Instruction AI Restructure Bar */}
+                <div
+                  style={{
+                    marginBottom: "0.85rem",
+                    padding: "0.65rem 0.75rem",
+                    borderRadius: "8px",
+                    border: "1px solid rgba(129, 140, 248, 0.35)",
+                    background: "rgba(99, 102, 241, 0.06)"
+                  }}
+                >
+                  <div style={{ fontSize: "0.76rem", fontWeight: 700, color: "#a5b4fc", marginBottom: "0.4rem" }}>
+                    ✨ Give Instructions to Restructure Message:
+                  </div>
+                  <div style={{ display: "flex", gap: "0.4rem", marginBottom: "0.45rem" }}>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. Make it shorter, add 30% scholarship, write in Hinglish..."
+                      value={aiWaInstruction}
+                      onChange={(e) => setAiWaInstruction(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && aiWaInstruction.trim()) {
+                          e.preventDefault();
+                          handleOpenAiWhatsApp(aiWaInstruction);
+                        }
+                      }}
+                      style={{ flex: 1, fontSize: "0.82rem", padding: "0.38rem 0.6rem" }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={!aiWaInstruction.trim() || aiWaLoading}
+                      onClick={() => handleOpenAiWhatsApp(aiWaInstruction)}
+                    >
+                      ✨ Restructure
+                    </button>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                    {[
+                      "Make it shorter & crisp",
+                      "Write in friendly Hinglish",
+                      "Add 30% scholarship urgency",
+                      "Include official fee & EMI",
+                      "Focus on placement support"
+                    ].map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        className="pill-btn"
+                        style={{ fontSize: "0.72rem", padding: "0.18rem 0.5rem" }}
+                        onClick={() => handleOpenAiWhatsApp(chip)}
+                      >
+                        + {chip}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {aiWaDraft && (
